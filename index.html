@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Open Recon Label Builder</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work tool for MR physicists packaging an Open Recon container
+   IDEA the rating plate on a device: every field filled, then stamped valid
+   PICTURE the live label JSON beside the form, with its validity stamp above it
+   COLOUR white, black ink, mint #b8f5d0 stamp when valid, red when not
+   TYPE Space Grotesk 700 + Inter, JetBrains Mono for the JSON
+   LAYOUT laptop: form left, sticky label panel right; phone: sticky status bar, form, then label */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0c0c0e);--ink:light-dark(#0b0b10,#f2f2f3);--mut:light-dark(#585860,#a4a4ad);--line:light-dark(#d9d9de,#2e2e34);--pan:light-dark(#f5f5f6,#16161a);--mint:#b8f5d0;--mink:#06331c;--err:light-dark(#c4202b,#ff8a8a);--ebg:light-dark(#ffe2df,#3b1517);--wrn:light-dark(#8a5300,#f0bf5a);--wbg:light-dark(#fff3d6,#33270c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:84px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;letter-spacing:-.02em;line-height:1.05;margin:0}
+code,pre{font-family:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.head{max-width:1340px;margin:0 auto;padding:28px max(5vw,16px) 18px}
+.head h1{font-size:clamp(30px,4vw,44px);text-wrap:balance}
+.head p{margin:10px 0 0;color:var(--mut);max-width:72ch}
+.bar{position:sticky;top:0;z-index:5;background:var(--bg);border-block:1px solid var(--line)}
+.bar>div{max-width:1340px;margin:0 auto;padding:10px max(5vw,16px);display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.pill{display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border-radius:999px;font-weight:600;font-size:14px;background:var(--mint);color:var(--mink);white-space:nowrap}
+.pill.bad{background:var(--ebg);color:var(--err)}
+.sp{flex:1}
+.btn{min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--bg);font-weight:600;font-size:15px;cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:var(--ink)}
+.btn.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+@media(max-width:600px){.bar .btn{padding:0 12px;font-size:14px}.bar .sp{flex-basis:100%;height:0}}
+</style>
+<header class="head">
+  <h1>Open Recon label builder</h1>
+  <p>Fill in the fields and the page writes an <code>OpenReconLabel.json</code> checked live against <code>OpenReconSchema_1.1.0.json</code>, plus the base64 Dockerfile <code>LABEL</code>. It opens with the PythonMRD demo label as a worked example; your edits are kept in this browser.</p>
+</header>
+<div class="bar"><div>
+  <span id="pill" class="pill" role="status">Checking…</span>
+  <span class="sp"></span>
+  <button class="btn" data-act="example" id="b-example">Load example</button>
+  <button class="btn" data-act="blank" id="b-blank">New blank</button>
+  <button class="btn" data-act="import" id="b-import">Import…</button>
+  <button class="btn" data-act="copyjson" id="b-copy">Copy JSON</button>
+  <button class="btn pri" data-act="download" id="b-dl">Download .json</button>
+</div></div>
+
+<style>
+.main{max-width:1340px;margin:0 auto;padding:24px max(5vw,16px) 64px;display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:40px;align-items:start}
+@media(max-width:900px){.main{grid-template-columns:minmax(0,1fr);gap:8px}}
+.sec{padding-bottom:28px;margin-bottom:28px;border-bottom:1px solid var(--line)}
+.sec h2{font-size:28px;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:baseline}
+.sec h2 small{font:500 14px Inter,sans-serif;color:var(--mut);letter-spacing:0}
+.sec h3{font-size:18px;margin:24px 0 12px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.lead{color:var(--mut);margin:8px 0 18px;font-size:15px;max-width:70ch}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:14px 18px}
+.f{display:flex;flex-direction:column;gap:4px}
+.f.w{grid-column:1/-1}
+.f label{font-size:14px;font-weight:600}
+.f .h{font-size:13px;color:var(--mut)}
+.f.bad input,.f.bad select,.f.bad textarea{border-color:var(--err);background:var(--ebg)}
+input:not([type=checkbox]),select,textarea{width:100%;min-height:44px;padding:9px 12px;font-size:16px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+input:hover,select:hover,textarea:hover{border-color:var(--mut)}
+textarea{min-height:72px;resize:vertical}
+.ck{flex-direction:row;align-items:center;gap:10px;min-height:44px;align-self:end}
+.ck input{width:22px;height:22px;accent-color:var(--ink);margin:0}
+.advbar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-top:26px}
+.advsum{font-size:14px;color:var(--mut)}
+.advsum b{color:var(--err);font-weight:600}
+.adv{margin-top:6px;padding:4px 16px 18px;border-left:3px solid var(--err);background:color-mix(in srgb,var(--ebg) 35%,transparent);border-radius:0 10px 10px 0}
+.lnk{min-height:36px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:var(--bg);font-size:14px;font-weight:600;cursor:pointer}
+</style>
+<main class="main">
+<div id="form">
+
+<section class="sec" id="s-general">
+  <h2>General <small>who made it and what it is called</small></h2>
+  <p class="lead">Shown on the scanner's Open Recon card. The spec asks that name and vendor contain no spaces or special characters.</p>
+  <div class="grid">
+    <div class="f"><label for="g-name">App name</label><input id="g-name" data-k="general.name.en" data-t="str" autocomplete="off"><span class="h">name.en, user-facing</span></div>
+    <div class="f"><label for="g-id">App ID</label><input id="g-id" data-k="general.id" data-t="str" autocomplete="off"><span class="h">Language-invariant identifier</span></div>
+    <div class="f"><label for="g-version">Version</label><input id="g-version" data-k="general.version" data-t="str" autocomplete="off" placeholder="1.0.0"><span class="h">Semantic version, major.minor.patch</span></div>
+    <div class="f"><label for="g-vendor">Vendor</label><input id="g-vendor" data-k="general.vendor" data-t="str" autocomplete="off"><span class="h">Legal vendor or developer</span></div>
+    <div class="f w"><label for="g-info">Description</label><textarea id="g-info" data-k="general.information.en" data-t="str"></textarea><span class="h">information.en, user-facing description</span></div>
+    <div class="f w"><label for="g-lic">License string <span class="h">(optional)</span></label><input id="g-lic" data-k="general.license_string" data-t="ostr" autocomplete="off"><span class="h">Identifier for a license check. Left empty, it is omitted.</span></div>
+  </div>
+  <h3>Regulatory information <button class="lnk" data-act="sync" id="b-sync">Fill from name and version</button></h3>
+  <div class="grid">
+    <div class="f"><label for="r-dtn">Device trade name</label><input id="r-dtn" data-k="general.regulatory_information.device_trade_name" data-t="str"></div>
+    <div class="f"><label for="r-pid">Production identifier</label><input id="r-pid" data-k="general.regulatory_information.production_identifier" data-t="str"><span class="h">Usually the version</span></div>
+    <div class="f"><label for="r-mat">Material number</label><input id="r-mat" data-k="general.regulatory_information.material_number" data-t="str"></div>
+    <div class="f"><label for="r-addr">Manufacturer address</label><input id="r-addr" data-k="general.regulatory_information.manufacturer_address" data-t="str"></div>
+    <div class="f"><label for="r-made">Made in</label><input id="r-made" data-k="general.regulatory_information.made_in" data-t="str"><span class="h">Country, e.g. DE</span></div>
+    <div class="f"><label for="r-date">Manufacture date</label><input id="r-date" data-k="general.regulatory_information.manufacture_date" data-t="str" placeholder="2026/12/07"><span class="h">Free text; example uses YYYY/MM/DD</span></div>
+    <div class="f"><label for="r-gtin">GTIN</label><input id="r-gtin" data-k="general.regulatory_information.gtin" data-t="str" inputmode="numeric"><span class="h">Global Trade Item Number</span></div>
+    <div class="f"><label for="r-udi">UDI</label><input id="r-udi" data-k="general.regulatory_information.udi" data-t="str"><span class="h">Unique Device Identifier</span></div>
+    <div class="f w"><label for="r-safe">Safety advices</label><textarea id="r-safe" data-k="general.regulatory_information.safety_advices" data-t="str"></textarea></div>
+    <div class="f w"><label for="r-soi">Special operating instructions</label><textarea id="r-soi" data-k="general.regulatory_information.special_operating_instructions" data-t="str"></textarea></div>
+    <div class="f w"><label for="r-add">Additional relevant information</label><textarea id="r-add" data-k="general.regulatory_information.additional_relevant_information" data-t="str"></textarea></div>
+  </div>
+  <p class="lead" style="margin-bottom:0">All regulatory fields are required by the schema but may be empty strings.</p>
+</section>
+
+<section class="sec" id="s-recon">
+  <h2>Reconstruction <small>how it plugs into the ICE pipeline</small></h2>
+  <p class="lead">Use emitter <b>raw</b> with injector <b>compleximage</b> for raw → complex-image workflows, or <b>image</b> with <b>image</b> for image → image.</p>
+  <div class="grid">
+    <div class="f"><label for="c-emit">Emitter</label><select id="c-emit" data-k="reconstruction.emitter" data-t="enum"><option value="raw">raw</option><option value="image">image</option></select><span class="h">Data ICE sends to the app</span></div>
+    <div class="f"><label for="c-inj">Injector</label><select id="c-inj" data-k="reconstruction.injector" data-t="enum"><option value="compleximage">compleximage</option><option value="image">image</option></select><span class="h">Data the app sends back</span></div>
+  </div>
+  <h3>Resources</h3>
+  <div class="grid">
+    <div class="f"><label for="c-cpu">Min CPU cores</label><input id="c-cpu" type="number" step="1" min="1" data-k="reconstruction.min_count_required_cpu_cores" data-t="int"><span class="h">At least 1</span></div>
+    <div class="f"><label for="c-mem">Min host memory (MB)</label><input id="c-mem" type="number" step="1" min="0" data-k="reconstruction.min_required_memory" data-t="int"></div>
+    <div class="f ck"><input type="checkbox" id="c-gpu" data-k="reconstruction.can_use_gpu" data-t="bool"><label for="c-gpu">Can use GPU</label></div>
+    <div class="f"><label for="c-ngpu">Min GPU count <span class="h">(optional)</span></label><input id="c-ngpu" type="number" step="1" min="0" data-k="reconstruction.min_count_required_gpus" data-t="oint"><span class="h">0 with GPU on = uses one if present</span></div>
+    <div class="f"><label for="c-gmem">Min GPU memory (MB) <span class="h">(optional)</span></label><input id="c-gmem" type="number" step="1" min="0" data-k="reconstruction.min_required_gpu_memory" data-t="oint"></div>
+  </div>
+  <div class="advbar">
+    <button class="btn" data-act="adv" id="b-adv" aria-expanded="false" aria-controls="adv">Show advanced settings</button>
+    <span class="advsum" id="advsum"></span>
+  </div>
+  <div id="adv" class="adv" hidden>
+  <h3>Connection and labelling</h3>
+  <div class="grid">
+    <div class="f"><label for="c-port">Port</label><input id="c-port" type="number" step="1" data-k="reconstruction.port" data-t="int"><span class="h">Currently limited to 9002</span></div>
+    <div class="f"><label for="c-proto">Transfer protocol</label><select id="c-proto" data-k="reconstruction.transfer_protocol.protocol" data-t="enum"><option>ISMRMRD</option></select></div>
+    <div class="f"><label for="c-pver">Protocol version</label><select id="c-pver" data-k="reconstruction.transfer_protocol.version" data-t="enum"><option>1.4.1</option></select></div>
+    <div class="f"><label for="c-cq">Content qualification</label><select id="c-cq" data-k="reconstruction.content_qualification_type" data-t="oenum"><option value="">Not set (RESEARCH)</option><option>RESEARCH</option><option>SERVICE</option><option>PRODUCT</option></select><span class="h">DICOM (0018,9004). PRODUCT gets extra checks.</span></div>
+  </div>
+  <h3>Optional behaviour</h3>
+  <div class="grid">
+    <div class="f"><label for="c-adj">Process adjustment data</label><select id="c-adj" data-k="reconstruction.can_process_adjustment_data" data-t="obool"><option value="">Not set (false)</option><option value="true">true</option><option value="false">false</option></select><span class="h">Noise etc. in a separate MRD session</span></div>
+    <div class="f"><label for="c-ro">Require readout filter off</label><select id="c-ro" data-k="reconstruction.require_readout_filter_off" data-t="obool"><option value="">Not set</option><option value="true">true</option><option value="false">false</option></select></div>
+    <div class="f"><label for="c-ccs">Channel compression state</label><select id="c-ccs" data-k="reconstruction.channel_compression.require_state" data-t="oenum"><option value="">Not set</option><option value="on">on</option><option value="off">off</option></select></div>
+    <div class="f"><label for="c-ccn">Target channels after compression</label><input id="c-ccn" type="number" step="1" min="1" data-k="reconstruction.channel_compression.require_number_target_channels" data-t="oint"><span class="h">Only applies when compression is on</span></div>
+  </div>
+  </div>
+</section>
+
+<style>
+.pc{border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:14px;background:var(--bg)}
+.pc.bad{border-color:var(--err)}
+.ph{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
+.pn{font:700 14px "Space Grotesk",sans-serif;background:var(--ink);color:var(--bg);border-radius:6px;padding:4px 8px;white-space:nowrap}
+.pt{flex:1 1 140px;font-weight:600;overflow-wrap:anywhere}
+.ph select{width:auto;min-width:118px}
+.ib{min-width:44px;min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);cursor:pointer;font-weight:600;font-size:14px}
+.ib:hover{border-color:var(--ink)}.ib:disabled{opacity:.35;cursor:default}
+.vals{grid-column:1/-1;display:grid;gap:8px}
+.vals>.vh{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) 88px;gap:8px;font-size:14px;font-weight:600}
+.vr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) 88px;gap:8px}
+.adds{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px}
+.empty{padding:20px;border:1px dashed var(--line);border-radius:12px;color:var(--mut)}
+</style>
+<section class="sec" id="s-params" style="border:0">
+  <h2>UI parameters <small id="pcount"></small></h2>
+  <p class="lead">Controls on the Open Recon card, in this order, sent to the app at runtime in the MRD XML header. Up to 14; none is fine too. IDs are letters and digits only.</p>
+  <div class="adds" id="adds">
+    <button class="btn" data-act="add" data-type="choice">+ Choice</button>
+    <button class="btn" data-act="add" data-type="boolean">+ Boolean</button>
+    <button class="btn" data-act="add" data-type="int">+ Integer</button>
+    <button class="btn" data-act="add" data-type="double">+ Double</button>
+    <button class="btn" data-act="add" data-type="string">+ String</button>
+  </div>
+  <div id="params"></div>
+</section>
+</div>
+
+<style>
+.out{position:sticky;top:76px;display:flex;flex-direction:column;gap:12px;max-height:calc(100vh - 92px)}
+@media(max-width:900px){.out{position:static;max-height:none}}
+.stamp{background:var(--mint);color:var(--mink);border-radius:12px;padding:18px 20px}
+.stamp b{display:block;font:700 clamp(24px,3vw,32px)/1.05 "Space Grotesk",sans-serif;letter-spacing:-.02em;margin-bottom:6px}
+.stamp span{font-size:14px}
+.stamp.bad{background:var(--ebg);color:var(--err)}
+.iss{list-style:none;margin:0;padding:0;max-height:210px;overflow:auto;border:1px solid var(--line);border-radius:10px;flex:none}
+.iss:empty{display:none}
+.iss li+li{border-top:1px solid var(--line)}
+.iss button{display:flex;gap:10px;align-items:baseline;width:100%;text-align:left;padding:9px 12px;border:0;background:none;cursor:pointer;font-size:14px}
+.iss button:hover{background:var(--pan)}
+.iss code{font-size:12.5px;overflow-wrap:anywhere}
+.tag{flex:none;font-size:12px;font-weight:600;border-radius:4px;padding:1px 6px}
+.tag.e{background:var(--ebg);color:var(--err)}.tag.s{background:var(--ebg);color:var(--err)}.tag.w{background:var(--wbg);color:var(--wrn)}
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.tab{min-height:44px;padding:0 14px;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;background:none;font-weight:600;cursor:pointer;color:var(--mut)}
+.tab[aria-selected=true]{color:var(--ink);border-color:var(--ink)}
+pre{margin:0;padding:16px;background:var(--pan);border-radius:10px;font-size:13px;line-height:1.55;overflow:auto;flex:1 1 auto;min-height:260px;white-space:pre;tab-size:2}
+pre.wrap{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-all}
+@media(max-width:900px){pre{max-height:70vh}}
+.orwrap{flex:none;overflow:hidden;border-radius:10px;background:#2f2f2f;border:1px solid #1d1d1d}
+.orcard{width:700px;transform-origin:0 0;background:#2f2f2f;color:#d6d6d6;font:12.5px/1.2 "Segoe UI",Arial,Helvetica,sans-serif;-webkit-user-select:none;user-select:none}
+.or-t1,.or-t2{display:flex;background:#252525;border-bottom:1px solid #1b1b1b}
+.or-t1 span{flex:1;text-align:center;padding:8px 0;border-right:1px solid #3a3a3a;color:#cfcfcf;white-space:nowrap}
+.or-t2 span{padding:4px 8px;border-right:1px solid #3a3a3a;color:#cfcfcf;white-space:nowrap}
+.or-t1 .on{background:#3c3c3c;color:#fff}.or-t2 .on{background:#5b5b5b;color:#f4f4f4}
+.or-body{padding:12px 0 30px}
+.or-g{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,31.7px);grid-template-columns:repeat(2,345px);grid-auto-columns:345px}
+.or-r{display:grid;grid-template-columns:160px 137px minmax(0,1fr);column-gap:9px;align-items:center;height:31.7px}
+.or-algo{margin-bottom:31.7px}
+.or-l{text-align:right;color:#a9a9a9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12.5px;font-weight:400}
+.or-u{color:#a9a9a9;white-space:nowrap}
+.or-x{color:#e88;font-style:italic}
+.orcard select.or-dd{-webkit-appearance:none;appearance:none;width:137px;height:20px;min-height:0;padding:0 18px 0 5px;border:0;border-radius:0;background:#3c3c3c url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0h10L5 6z' fill='%23eeeeee'/%3E%3C/svg%3E") no-repeat right 6px center;color:#f0f0f0;font:inherit;cursor:pointer}
+.orcard select.or-dd option{background:#3c3c3c;color:#f0f0f0}
+.orcard input.or-in{width:100%;height:20px;min-height:0;padding:0 4px;border:0;border-radius:0;background:transparent;color:#f2f2f2;font:inherit;text-align:right}
+.orcard input.or-str{background:#585858;text-align:left}
+.or-num{display:flex;height:20px;background:#4a4a4a}
+.or-sp{display:flex;flex-direction:column;width:14px;flex:none}
+.or-sp button{height:10px;min-height:0;padding:0;border:0;background:none;color:#eee;font-size:7px;line-height:10px;cursor:pointer}
+.or-sp button:active{color:#fff;background:#5c5c5c}
+.or-cw{display:flex;align-items:center}
+.orcard input.or-ck{-webkit-appearance:none;appearance:none;width:11px;height:11px;margin:0;border:0;background:#575757;cursor:pointer}
+.orcard input.or-ck:checked{background:#575757 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='11'%3E%3Cpath d='M2 5.5l2.3 2.3L9 3' fill='none' stroke='%23ffffff' stroke-width='1.6'/%3E%3C/svg%3E") center/11px no-repeat}
+.orcard :focus-visible{outline:1px solid #9cc3ff;outline-offset:1px}
+.k{font-weight:600}.s{color:light-dark(#0a6b3a,#8fe3b2)}.n{color:light-dark(#a33a0b,#fdba74)}.b{color:light-dark(#6d28d9,#c4b5fd)}
+.acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.acts .h{font-size:13px;color:var(--mut)}
+</style>
+<aside class="out" aria-label="Generated label">
+  <div id="stamp" class="stamp"><b id="stampT">Checking…</b><span id="stampS"></span></div>
+  <ul class="iss" id="issues"></ul>
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" id="t-card" data-tab="card" aria-selected="true">Scanner card</button>
+    <button class="tab" role="tab" id="t-json" data-tab="json" aria-selected="false">JSON</button>
+    <button class="tab" role="tab" id="t-b64" data-tab="b64" aria-selected="false">Base64</button>
+    <button class="tab" role="tab" id="t-docker" data-tab="docker" aria-selected="false">Dockerfile</button>
+  </div>
+  <div class="orwrap" id="card" aria-label="Preview of the Open Recon card on the scanner"></div>
+  <pre id="code" tabindex="0" aria-live="off" hidden></pre>
+  <div class="acts"><button class="btn" data-act="copytab" id="b-copytab">Copy this tab</button><span class="h" id="tabnote"></span></div>
+</aside>
+</main>
+
+<style>
+dialog{border:1px solid var(--line);border-radius:14px;padding:22px;background:var(--bg);color:var(--ink);width:min(640px,calc(100vw - 32px))}
+dialog::backdrop{background:rgb(0 0 0 / .45)}
+dialog h2{font-size:24px;margin-bottom:8px}
+dialog textarea{min-height:220px;font:13px/1.5 "JetBrains Mono",ui-monospace,monospace}
+dialog .acts{margin-top:14px}
+.err{color:var(--err);font-size:14px;min-height:1.5em;margin:8px 0 0}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 12px 10px 16px;border-radius:10px;display:flex;gap:12px;align-items:center;z-index:20;max-width:calc(100vw - 32px);font-size:14px}
+.toast[hidden]{display:none}
+.toast button{min-height:36px;padding:0 12px;border-radius:6px;border:1px solid currentColor;background:none;color:inherit;font-weight:600;cursor:pointer}
+</style>
+<dialog id="imp">
+  <h2>Import a label</h2>
+  <p class="lead" style="margin:0 0 12px">Paste label JSON, its base64 string, or a whole Dockerfile <code>LABEL</code> line. Or choose a .json file.</p>
+  <textarea id="impText" aria-label="Label to import" spellcheck="false"></textarea>
+  <div class="acts"><input type="file" id="impFile" accept=".json,application/json,.txt" aria-label="Choose a JSON file" style="min-height:auto;border:0;padding:0;flex:1"></div>
+  <p class="err" id="impErr"></p>
+  <div class="acts"><button class="btn pri" data-act="impok" id="b-impok">Import</button><button class="btn" data-act="impcancel" id="b-impcancel">Cancel</button></div>
+</dialog>
+<dialog id="advdlg" aria-labelledby="advdlgT">
+  <h2 id="advdlgT">Are you sure you know what you're doing?</h2>
+  <p class="lead" style="margin:0 0 10px;color:var(--ink)">These settings control how the scanner talks to your container and how its images are labelled. A wrong value can stop the recon from running at all, or mark research output as a released medical product.</p>
+  <p class="lead" style="margin:0">Most apps should leave them at their defaults: port 9002, ISMRMRD 1.4.1, content qualification RESEARCH, optional behaviour not set.</p>
+  <div class="acts"><button class="btn" data-act="advcancel" id="b-advcancel" autofocus>Cancel</button><button class="btn pri" data-act="advok" id="b-advok">Yes, show advanced settings</button></div>
+</dialog>
+<div class="toast" id="toast" hidden role="status"><span id="toastMsg"></span><button id="toastUndo" hidden>Undo</button></div>
+
+<script type="application/json" id="schema">{"$id":"https://siemens-healthineers.com/openrecon/engraving","$schema":"http://json-schema.org/draft-07/schema#","title":"OpenRecon Labels Schema","type":"object","description":"Open Recon related labels are stored into their own container to not interfere with future other uses of labels.","required":["general","reconstruction","parameters"],"additionalProperties":false,"properties":{"parameters":{"type":"array","description":"The runtime parameters here define which parameters are sent to the container using the ISMRMRD protocol at runtime as part of the flexible XML header.","items":{"oneOf":[{"$ref":"#/properties/parameters/$defs/int"},{"$ref":"#/properties/parameters/$defs/double"},{"$ref":"#/properties/parameters/$defs/string"},{"$ref":"#/properties/parameters/$defs/boolean"},{"$ref":"#/properties/parameters/$defs/choice"}]},"maxItems":14,"uniqueItems":true,"$defs":{"multilingual_string":{"type":"object","required":["en"],"properties":{"en":{"type":"string"}}},"id":{"type":"string","pattern":"^[A-Za-z0-9]+$"},"unit":{"type":"object","required":["en"],"properties":{"en":{"type":"string","minLength":1,"maxLength":3}}},"boolean":{"type":"object","additionalProperties":false,"required":["type","id","label","default"],"properties":{"type":{"const":"boolean"},"id":{"$ref":"#/properties/parameters/$defs/id"},"label":{"$ref":"#/properties/parameters/$defs/multilingual_string"},"information":{"$ref":"#/properties/parameters/$defs/multilingual_string"},"default":{"type":"boolean"}}},"string":{"type":"object","additionalProperties":false,"required":["type","id","label"],"properties":{"type":{"const":"string"},"id":{"$ref":"#/properties/parameters/$defs/id"},"label":{"$ref":"#/properties/parameters/$defs/multilingual_string"},"information":{"$ref":"#/properties/parameters/$defs/multilingual_string"},"default":{"type":"string"},"isLargeText":{"type":"boolean"}}},"choice":{"type":"object","additionalProperties":false,"required":["type","id","label","default","values"],"properties":{"type":{"const":"choice"},"id":{"$ref":"#/properties/parameters/$defs/id"},"label":{"$ref":"#/properties/parameters/$defs/multilingual_string"},"information":{"$ref":"#/properties/parameters/$defs/multilingual_string"},"default":{"type":"string"},"values":{"type":"array","minItems":1,"items":{"type":"object","required":["id","name"],"additionalProperties":false,"properties":{"id":{"type":"string"},"name":{"type":"object","required":["en"],"properties":{"en":{"type":"string"}}}}}}}},"int":{"type":"object","additionalProperties":false,"required":["type","id","label","minimum","maximum","default"],"properties":{"type":{"const":"int"},"id":{"$ref":"#/properties/parameters/$defs/id"},"label":{"$ref":"#/properties/parameters/$defs/multilingual_string"},"information":{"$ref":"#/properties/parameters/$defs/multilingual_string"},"minimum":{"type":"integer","minimum":-2147483648,"maximum":2147483647},"maximum":{"type":"integer","minimum":-2147483648,"maximum":2147483647},"default":{"type":"integer","minimum":-2147483648,"maximum":2147483647},"unit":{"$ref":"#/properties/parameters/$defs/unit"}}},"double":{"type":"object","additionalProperties":false,"required":["type","id","label","minimum","maximum","default"],"properties":{"type":{"const":"double"},"id":{"$ref":"#/properties/parameters/$defs/id"},"label":{"$ref":"#/properties/parameters/$defs/multilingual_string"},"information":{"$ref":"#/properties/parameters/$defs/multilingual_string"},"minimum":{"type":"number","multipleOf":0.1,"minimum":-179769313486231570814527423731704356798070567525844996598917476803157260780028538760589558632766878171540458953514382464234321326889464182768467546703537516986049910576551282076245490090389328944075868508455133942304583236903222948165808559332123348274797826204144723168738177180919299881250404026184124858368,"maximum":179769313486231570814527423731704356798070567525844996598917476803157260780028538760589558632766878171540458953514382464234321326889464182768467546703537516986049910576551282076245490090389328944075868508455133942304583236903222948165808559332123348274797826204144723168738177180919299881250404026184124858368},"maximum":{"type":"number","multipleOf":0.1,"minimum":-179769313486231570814527423731704356798070567525844996598917476803157260780028538760589558632766878171540458953514382464234321326889464182768467546703537516986049910576551282076245490090389328944075868508455133942304583236903222948165808559332123348274797826204144723168738177180919299881250404026184124858368,"maximum":179769313486231570814527423731704356798070567525844996598917476803157260780028538760589558632766878171540458953514382464234321326889464182768467546703537516986049910576551282076245490090389328944075868508455133942304583236903222948165808559332123348274797826204144723168738177180919299881250404026184124858368},"default":{"type":"number","multipleOf":0.1,"minimum":-179769313486231570814527423731704356798070567525844996598917476803157260780028538760589558632766878171540458953514382464234321326889464182768467546703537516986049910576551282076245490090389328944075868508455133942304583236903222948165808559332123348274797826204144723168738177180919299881250404026184124858368,"maximum":179769313486231570814527423731704356798070567525844996598917476803157260780028538760589558632766878171540458953514382464234321326889464182768467546703537516986049910576551282076245490090389328944075868508455133942304583236903222948165808559332123348274797826204144723168738177180919299881250404026184124858368},"unit":{"$ref":"#/properties/parameters/$defs/unit"}}}}},"reconstruction":{"type":"object","description":"This part of the container description will contain the static information not used for runtime communication with the container.","required":["transfer_protocol","port","emitter","injector","can_use_gpu","min_required_memory","min_count_required_cpu_cores"],"additionalProperties":false,"properties":{"transfer_protocol":{"description":"transfer protocol","type":"object","required":["protocol","version"],"properties":{"protocol":{"type":"string","enum":["ISMRMRD"]},"version":{"description":"The protocol version used.","type":"string","enum":["1.4.1"]}}},"port":{"description":"Internal tcp/ip port the image recon application is listening on.","type":"integer"},"emitter":{"description":"What type of emitter from the ICE pipeline to use.","type":"string","enum":["raw","image"]},"injector":{"description":"What type of injector into the ICE pipeline to use.","type":"string","enum":["compleximage","image"]},"can_process_adjustment_data":{"description":"Whether this container is able to make use of adjustmentdata.","type":"boolean"},"can_use_gpu":{"description":"Wheter the image can make use of gpus.","type":"boolean"},"min_count_required_gpus":{"description":"Minimum required count of gpus. If set to zero with can_use_gpu set to true we expect the image to be able to optionally make use of a gpu if it gets access to one.","minimum":0,"type":"integer"},"min_required_gpu_memory":{"description":"Minimum required gpu memory in MegaByte.","minimum":0,"type":"integer"},"min_count_required_cpu_cores":{"description":"Minimum required count of cpu cores.","minimum":1,"type":"integer"},"min_required_memory":{"description":"Minimum required host memory in MegaByte.","minimum":0,"type":"integer"},"content_qualification_type":{"type":"string","description":"This will indicate whether this container is a medical product and after checking a number of other measures will allow outputs of the container to be flagged as for diagnostic use.","enum":["PRODUCT","SERVICE","RESEARCH"]},"require_readout_filter_off":{"type":"boolean","description":"This container requires that filtering in readout direction is not performed"},"channel_compression":{"type":"object","description":"","additionalProperties":false,"properties":{"require_state":{"type":"string","description":"This indicates that the container requires a particular state of the coil compression functionality and can either force it to be off or on.","enum":["on","off"]},"require_number_target_channels":{"type":"integer","minimum":1,"description":"This indicates that the container requires this particular value of the number of channels after coil compression. Must be larger than zero. Only has an effect if coil compression is active."}}}}},"general":{"type":"object","description":"This part of the container tooltip will contain the static information not used for runtime communication with the container.","required":["name","version","vendor","information","id","regulatory_information"],"additionalProperties":false,"properties":{"regulatory_information":{"type":"object","additionalProperties":false,"required":["device_trade_name","production_identifier","manufacturer_address","made_in","manufacture_date","material_number","gtin","udi","safety_advices","special_operating_instructions","additional_relevant_information"],"properties":{"device_trade_name":{"type":"string"},"production_identifier":{"type":"string"},"manufacturer_address":{"type":"string"},"made_in":{"type":"string"},"manufacture_date":{"type":"string"},"material_number":{"type":"string"},"gtin":{"type":"string"},"udi":{"type":"string"},"safety_advices":{"type":"string"},"special_operating_instructions":{"type":"string"},"additional_relevant_information":{"type":"string"}}},"version":{"description":"Version of the product.","type":"string","pattern":"^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-((?:0|[1-9]\\d*|\\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\\.(?:0|[1-9]\\d*|\\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\\+([0-9a-zA-Z-]+(?:\\.[0-9a-zA-Z-]+)*))?$"},"name":{"description":"User facing name of this image.","type":"object","required":["en"],"properties":{"en":{"type":"string"}}},"license_string":{"description":"Identifier for a license check.","type":"string"},"id":{"description":"This is an identifier of this particular algorithm in form of this image. It is invariant to the language chosen.","type":"string"},"vendor":{"description":"Legal vendor or developer of this image.","type":"string"},"information":{"description":"User facing description of this image.","type":"object","required":["en"],"properties":{"en":{"type":"string"}}}}}}}</script>
+<script>
+{
+// ---------- VALIDATOR START ----------
+const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
+const canon=x=>JSON.stringify(x,(k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(q=>[q,v[q]])):v);
+const typeOf=v=>v===null?'null':Array.isArray(v)?'array':typeof v==='number'?(Number.isInteger(v)?'integer':'number'):typeof v;
+const isType=(v,t)=>{const a=typeOf(v);return t===a||(t==='number'&&a==='integer')};
+const resolveRef=(root,ref)=>ref.replace(/^#\/?/,'').split('/').filter(Boolean).reduce((a,k)=>a[k.replace(/~1/g,'/').replace(/~0/g,'~')],root);
+const fmtN=n=>Math.abs(n)>1e15?n.toPrecision(4):String(n);
+function patMsg(p){if(p==='^[A-Za-z0-9]+$')return 'may contain only letters A–Z, a–z and digits 0–9 (no spaces, dashes or underscores)';if(p.startsWith('^(0|[1-9]'))return 'must be a semantic version such as 1.0.0';return 'does not match the pattern '+p}
+function validate(root,s,v,path,errs){
+  if(s.$ref)return validate(root,resolveRef(root,s.$ref),v,path,errs);
+  const P=path.join('.'),push=m=>errs.push({path:P,msg:m});
+  if(s.type){const ts=[].concat(s.type);if(!ts.some(t=>isType(v,t))){push(`must be ${ts.join(' or ')}, not ${typeOf(v)}`);return}}
+  if(own(s,'const')&&canon(v)!==canon(s.const))push(`must be ${JSON.stringify(s.const)}`);
+  if(s.enum&&!s.enum.some(e=>canon(e)===canon(v)))push(`must be one of: ${s.enum.join(', ')}`);
+  if(typeof v==='string'){
+    const n=[...v].length;
+    if(s.minLength!=null&&n<s.minLength)push(`must be at least ${s.minLength} character${s.minLength>1?'s':''}`);
+    if(s.maxLength!=null&&n>s.maxLength)push(`must be at most ${s.maxLength} characters`);
+    if(s.pattern&&!new RegExp(s.pattern).test(v))push(patMsg(s.pattern));
+  }
+  if(typeof v==='number'){
+    if(s.minimum!=null&&v<s.minimum)push(`must be ≥ ${fmtN(s.minimum)}`);
+    if(s.maximum!=null&&v>s.maximum)push(`must be ≤ ${fmtN(s.maximum)}`);
+    if(s.multipleOf!=null){const q=v/s.multipleOf;if(!Number.isFinite(q)||Math.trunc(q)!==q)push(Number.isFinite(q)&&Math.abs(q-Math.round(q))<1e-6?`fails multipleOf ${s.multipleOf}: validators compute ${v} / ${s.multipleOf} = ${q}, and floating-point rounding keeps that from being whole. Pick a nearby value`:`must be a multiple of ${s.multipleOf}`)}
+  }
+  if(Array.isArray(v)){
+    if(s.minItems!=null&&v.length<s.minItems)push(`needs at least ${s.minItems} item${s.minItems>1?'s':''}`);
+    if(s.maxItems!=null&&v.length>s.maxItems)push(`allows at most ${s.maxItems} items (has ${v.length})`);
+    if(s.uniqueItems){const seen=new Map();v.forEach((x,i)=>{const c=canon(x);if(seen.has(c))errs.push({path:[...path,i].join('.'),msg:`is identical to item ${seen.get(c)+1}`});else seen.set(c,i)})}
+    if(s.items&&!Array.isArray(s.items))v.forEach((x,i)=>validate(root,s.items,x,[...path,i],errs));
+  }
+  if(typeOf(v)==='object'){
+    (s.required||[]).forEach(k=>{if(!own(v,k))errs.push({path:[...path,k].join('.'),msg:'is required'})});
+    if(s.properties)for(const k in s.properties)if(own(v,k))validate(root,s.properties[k],v[k],[...path,k],errs);
+    if(s.additionalProperties===false)for(const k of Object.keys(v))if(!(s.properties&&own(s.properties,k)))errs.push({path:[...path,k].join('.'),msg:'is not an allowed property here'});
+  }
+  if(s.oneOf){
+    const subs=s.oneOf.map(x=>x.$ref?resolveRef(root,x.$ref):x);
+    const res=subs.map(x=>{const e=[];validate(root,x,v,path,e);return e});
+    const ok=res.filter(e=>!e.length).length;
+    if(ok>1)push('matches more than one allowed definition');
+    else if(!ok){const i=subs.findIndex(x=>x.properties&&x.properties.type&&v&&x.properties.type.const===v.type);
+      if(i>=0)errs.push(...res[i]);else push(`type must be one of: ${subs.map(x=>x.properties&&x.properties.type&&x.properties.type.const).filter(Boolean).join(', ')}`)}
+  }
+  return errs;
+}
+// Rules from the Open Recon spec document that the schema itself does not enforce
+function lint(c){
+  const out=[],W=(path,msg,lvl)=>out.push({path,msg,lvl:lvl||'w'});
+  if(!c||typeof c!=='object')return out;
+  const g=c.general||{},r=c.reconstruction||{},ps=Array.isArray(c.parameters)?c.parameters:[];
+  const nm=g.name&&g.name.en;
+  if(typeof nm==='string'&&!nm)W('general.name.en','is empty');
+  else if(typeof nm==='string'&&/[^A-Za-z0-9]/.test(nm))W('general.name.en','should have no spaces or special characters (spec note)');
+  if(typeof g.vendor==='string'&&!g.vendor)W('general.vendor','is empty');
+  else if(typeof g.vendor==='string'&&/[^A-Za-z0-9]/.test(g.vendor))W('general.vendor','should have no spaces or special characters (spec note)');
+  if(typeof g.id==='string'&&!g.id)W('general.id','is empty');
+  if(typeof r.port==='number'&&r.port!==9002)W('reconstruction.port','Open Recon currently only uses port 9002');
+  if(r.can_use_gpu===false&&r.min_count_required_gpus>0)W('reconstruction.min_count_required_gpus','asks for GPUs while "Can use GPU" is off');
+  if(r.channel_compression&&r.channel_compression.require_number_target_channels!=null&&r.channel_compression.require_state==='off')W('reconstruction.channel_compression.require_number_target_channels','has no effect while compression is forced off');
+  const ids=new Map();
+  ps.forEach((p,i)=>{
+    if(!p||typeof p!=='object')return;const P='parameters.'+i;
+    if(typeof p.id==='string'&&p.id){if(ids.has(p.id))W(P+'.id',`repeats the ID of parameter #${ids.get(p.id)+1}`,'s');else ids.set(p.id,i)}
+    if(p.type==='choice'&&Array.isArray(p.values)){
+      const vids=p.values.map(v=>v&&v.id);
+      p.values.forEach((v,j)=>{if(!v||typeof v.id!=='string')return;
+        if(!/^[A-Za-z0-9]+$/.test(v.id))W(`${P}.values.${j}.id`,'value IDs may contain only letters and digits','s');
+        else if(vids.indexOf(v.id)!==j)W(`${P}.values.${j}.id`,'repeats another value ID','s')});
+      if(typeof p.default==='string'&&!vids.includes(p.default))W(P+'.default',`"${p.default}" is not one of the value IDs`,'s');
+    }
+    if((p.type==='int'||p.type==='double')&&[p.minimum,p.maximum,p.default].every(x=>typeof x==='number')){
+      if(p.minimum>p.maximum)W(P+'.maximum','is smaller than the minimum','s');
+      else if(p.default<p.minimum||p.default>p.maximum)W(P+'.default',`is outside ${p.minimum} to ${p.maximum}`,'s');
+    }
+  });
+  return out;
+}
+// ---------- VALIDATOR END ----------
+
+const SCHEMA=JSON.parse(document.getElementById('schema').textContent);
+const LABEL_KEY='com.siemens-healthineers.magneticresonance.OpenRecon.metadata:1.1.0';
+const EXAMPLE={general:{name:{en:"PythonMRD"},version:"1.0.0",vendor:"SiemensHealthineersAG",information:{en:"Demo Python MRD server."},id:"PythonMRD",regulatory_information:{device_trade_name:"PythonMRD",production_identifier:"1.0.0",manufacturer_address:"Erlangen, Germany",made_in:"DE",manufacture_date:"2023/02/14",material_number:"PythonMRD_1.0.0",gtin:"00000000000000",udi:"(00)00000000000000(00)1.0.0",safety_advices:"",special_operating_instructions:"Demo Python MRD server supporting raw and image workflows",additional_relevant_information:""}},reconstruction:{transfer_protocol:{protocol:"ISMRMRD",version:"1.4.1"},port:9002,emitter:"image",injector:"image",can_process_adjustment_data:false,can_use_gpu:false,min_count_required_gpus:0,min_required_gpu_memory:2048,min_required_memory:4096,min_count_required_cpu_cores:1,content_qualification_type:"RESEARCH"},parameters:[{id:"config",label:{en:"config"},type:"choice",values:[{id:"invertcontrast",name:{en:"invertcontrast"}}],default:"invertcontrast",information:{en:"Define the config to be executed by MRD server"}},{id:"customconfig",label:{en:"Custom Config"},type:"string",default:"",information:{en:"Custom config file not listed in drop-down menu"}},{id:"options",label:{en:"options"},type:"choice",values:[{id:"none",name:{en:"none"}},{id:"colormap",name:{en:"colormap"}}],default:"none",information:{en:"Define additional options"}},{id:"sendOriginal",label:{en:"Send Originals"},type:"boolean",information:{en:"Send back unmodified original images"},default:false},{id:"double",label:{en:"double"},type:"double",minimum:0,maximum:100,default:1.0,unit:{en:" "},information:{en:"A double parameter"}},{id:"freetext",label:{en:"freetext"},type:"string",default:"",information:{en:"Free text data"}}]};
+const today=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}/${p(d.getMonth()+1)}/${p(d.getDate())}`};
+const blank=()=>({general:{name:{en:"MyRecon"},version:"1.0.0",vendor:"MyLab",information:{en:""},id:"MyRecon",regulatory_information:{device_trade_name:"MyRecon",production_identifier:"1.0.0",manufacturer_address:"",made_in:"",manufacture_date:today(),material_number:"MyRecon_1.0.0",gtin:"00000000000000",udi:"",safety_advices:"",special_operating_instructions:"",additional_relevant_information:""}},reconstruction:{transfer_protocol:{protocol:"ISMRMRD",version:"1.4.1"},port:9002,emitter:"image",injector:"image",can_process_adjustment_data:false,can_use_gpu:false,min_count_required_gpus:0,min_required_gpu_memory:0,min_required_memory:512,min_count_required_cpu_cores:1,content_qualification_type:"RESEARCH"},parameters:[]});
+const clone=o=>JSON.parse(JSON.stringify(o));
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=s=>document.querySelector(s);
+const STORE='openrecon-label-builder.v1';
+
+let cfg=null,tab='card',lastPretty='',undoState=null,toastT=0;
+try{cfg=JSON.parse(localStorage.getItem(STORE))}catch(e){cfg=null}
+if(!cfg||typeof cfg!=='object'||Array.isArray(cfg))cfg=clone(EXAMPLE);
+
+const get=(o,p)=>p.split('.').reduce((a,k)=>a==null?undefined:a[k],o);
+function setP(o,p,v){const ks=p.split('.');let a=o;for(let i=0;i<ks.length-1;i++){if(a[ks[i]]==null||typeof a[ks[i]]!=='object')a[ks[i]]={};a=a[ks[i]]}a[ks[ks.length-1]]=v}
+function delP(o,p){const ks=p.split('.'),par=ks.length>1?get(o,ks.slice(0,-1).join('.')):o;if(par&&typeof par==='object')delete par[ks[ks.length-1]]}
+function normalize(){
+  if(!cfg.general||typeof cfg.general!=='object')cfg.general={};
+  if(!cfg.reconstruction||typeof cfg.reconstruction!=='object')cfg.reconstruction={};
+  if(!Array.isArray(cfg.parameters))cfg.parameters=[];
+}
+
+// controls: data-k = path, data-t = str|ostr|int|oint|num|bool|obool|enum|oenum|oml (optional multilingual)
+function readCtl(el){
+  const t=el.dataset.t,opt=t[0]==='o',base=opt?t.slice(1):t;
+  if(t==='bool')return{v:el.checked};
+  const v=el.value;
+  if(t==='obool')return v===''?{omit:1}:{v:v==='true'};
+  if(base==='int'||base==='num'){const s=v.trim();if(s==='')return{omit:1};const n=Number(s);return{v:Number.isNaN(n)?s:n}}
+  if(t==='oml')return v===''?{omitParent:1}:{v};
+  if(opt&&v==='')return{omit:1};
+  return{v};
+}
+function fillCtl(el,root){
+  const v=get(root,el.dataset.k);
+  if(el.type==='checkbox'){el.checked=v===true;return}
+  const s=v===undefined||v===null?'':typeof v==='object'?JSON.stringify(v):String(v);
+  if(el.tagName==='SELECT'&&s!==''&&![...el.options].some(o=>o.value===s)){const o=document.createElement('option');o.value=s;o.textContent=s+' (not allowed)';el.append(o)}
+  if(el.tagName==='SELECT'&&s===''&&![...el.options].some(o=>o.value==='')){const o=document.createElement('option');o.value='';o.textContent='(missing)';el.prepend(o)}
+  el.value=s;
+}
+function rootOf(el){return el.dataset.i!==undefined?cfg.parameters[+el.dataset.i]:cfg}
+function fillStatic(){document.querySelectorAll('#s-general [data-k],#s-recon [data-k]').forEach(el=>fillCtl(el,cfg))}
+
+// ---------- parameter cards ----------
+const TYPES=[['choice','Choice'],['boolean','Boolean'],['int','Integer'],['double','Double'],['string','String']];
+function F(i,k,t,label,hint,o={}){
+  const id=`p${i}-${k.replace(/\./g,'-')}`,a=`id="${id}" data-i="${i}" data-k="${k}" data-t="${t}"`;
+  let ctl;
+  if(o.sel!==undefined)ctl=`<select ${a}>${o.sel}</select>`;
+  else if(o.area)ctl=`<textarea ${a} rows="2"></textarea>`;
+  else if(t==='bool')return `<div class="f ck${o.w?' w':''}"><input type="checkbox" ${a}><label for="${id}">${label}</label></div>`;
+  else ctl=`<input ${a} ${o.num?`type="number" step="${o.num}"`:'autocomplete="off"'} ${o.attr||''}>`;
+  return `<div class="f${o.w?' w':''}"><label for="${id}">${label}</label>${ctl}${hint?`<span class="h">${hint}</span>`:''}</div>`;
+}
+function card(p,i,n){
+  const ty=p&&p.type,head=`<header class="ph"><span class="pn">#${i+1}</span><span class="pt" id="pt${i}"></span>
+    <select data-act="type" data-i="${i}" id="p${i}-type" aria-label="Type of parameter ${i+1}">${TYPES.map(([v,l])=>`<option value="${v}"${v===ty?' selected':''}>${l}</option>`).join('')}${TYPES.some(x=>x[0]===ty)?'':`<option selected value="">${esc(String(ty))} (unknown)</option>`}</select>
+    <button class="ib" data-act="up" data-i="${i}" aria-label="Move up"${i?'':' disabled'}>↑</button>
+    <button class="ib" data-act="down" data-i="${i}" aria-label="Move down"${i<n-1?'':' disabled'}>↓</button>
+    <button class="ib" data-act="dup" data-i="${i}" aria-label="Duplicate">Copy</button>
+    <button class="ib" data-act="del" data-i="${i}" aria-label="Remove parameter ${i+1}">Remove</button></header>`;
+  let f=F(i,'id','str','ID','Key your app reads')+F(i,'label.en','str','Label','Shown on the card')+F(i,'information.en','oml','Tooltip <span class="h">(optional)</span>','',{w:1});
+  if(ty==='boolean')f+=F(i,'default','bool','Checked by default','');
+  if(ty==='string')f+=F(i,'default','str','Default text','Empty is fine')+F(i,'isLargeText','obool','Large text box','',{sel:'<option value="">Not set</option><option value="true">true</option><option value="false">false</option>'});
+  if(ty==='int'||ty==='double'){
+    const st=ty==='int'?'1':'0.1',num=ty==='int'?'int':'num';
+    f+=F(i,'minimum',num,'Minimum','',{num:st})+F(i,'maximum',num,'Maximum','',{num:st})+F(i,'default',num,'Default',ty==='double'?'Multiples of 0.1':'',{num:st})+F(i,'unit.en','oml','Unit <span class="h">(optional)</span>','1 to 3 characters, e.g. ms',{attr:'maxlength="3"'});
+  }
+  if(ty==='choice'){
+    const vs=Array.isArray(p.values)?p.values:[];
+    f+=`<div class="vals"><div class="vh"><span>Value ID</span><span>Shown as</span><span></span></div>${vs.map((v,j)=>`<div class="vr"><input id="p${i}-v${j}-id" data-i="${i}" data-k="values.${j}.id" data-t="str" aria-label="Value ${j+1} ID" autocomplete="off"><input id="p${i}-v${j}-name" data-i="${i}" data-k="values.${j}.name.en" data-t="str" aria-label="Value ${j+1} display name" autocomplete="off"><button class="ib" data-act="vdel" data-i="${i}" data-j="${j}" aria-label="Remove value ${j+1}">Remove</button></div>`).join('')}<div><button class="lnk" data-act="vadd" data-i="${i}">+ Add value</button></div></div>`;
+    f+=F(i,'default','str','Default value','Must be one of the value IDs',{sel:''});
+  }
+  return `<article class="pc" id="pc${i}">${head}<div class="grid">${f}</div></article>`;
+}
+function cardTitle(i){const p=cfg.parameters[i],el=$('#pt'+i);if(el&&p)el.textContent=(p.label&&p.label.en)||p.id||'Untitled'}
+function fillDefaultSel(i){
+  const sel=$(`#p${i}-default`),p=cfg.parameters[i];if(!sel||sel.tagName!=='SELECT')return;
+  const ids=(Array.isArray(p.values)?p.values:[]).map(v=>v&&v.id).filter(x=>typeof x==='string');
+  sel.innerHTML=ids.map(id=>`<option value="${esc(id)}">${esc(id)}</option>`).join('');
+  if(p.default!==undefined&&!ids.includes(p.default)){const o=document.createElement('option');o.value=String(p.default);o.textContent=`${p.default} (not in list)`;sel.prepend(o)}
+  sel.value=p.default===undefined?'':String(p.default);
+}
+function renderParams(){
+  const ps=cfg.parameters,n=ps.length;
+  $('#params').innerHTML=n?ps.map((p,i)=>card(p,i,n)).join(''):'<div class="empty">No UI parameters. The card on the scanner will show none, which the schema allows. Add one above.</div>';
+  $('#params').querySelectorAll('[data-k]').forEach(el=>{if(!(el.tagName==='SELECT'&&el.dataset.k==='default'&&cfg.parameters[+el.dataset.i].type==='choice'))fillCtl(el,rootOf(el))});
+  ps.forEach((p,i)=>{cardTitle(i);if(p&&p.type==='choice')fillDefaultSel(i)});
+  $('#pcount').textContent=`${n} of 14`;
+  document.querySelectorAll('#adds button').forEach(b=>b.disabled=n>=14);
+}
+function newParam(type,old){
+  const n=cfg.parameters.length+1,p={id:old&&typeof old.id==='string'?old.id:'param'+n,label:old&&old.label?old.label:{en:'Parameter '+n},type};
+  if(old&&old.information)p.information=old.information;
+  const wasNum=old&&(old.type==='int'||old.type==='double');
+  if(type==='int'||type==='double'){
+    const r=x=>type==='int'?Math.round(x):Math.round(x*10)/10;
+    p.minimum=wasNum&&typeof old.minimum==='number'?r(old.minimum):0;p.maximum=wasNum&&typeof old.maximum==='number'?r(old.maximum):100;p.default=wasNum&&typeof old.default==='number'?r(old.default):1;
+    if(wasNum&&old.unit)p.unit=old.unit;
+  }
+  if(type==='boolean')p.default=false;
+  if(type==='string')p.default='';
+  if(type==='choice'){p.values=[{id:'option1',name:{en:'Option 1'}},{id:'option2',name:{en:'Option 2'}}];p.default='option1'}
+  return p;
+}
+
+// ---------- output ----------
+const b64=s=>{const b=new TextEncoder().encode(s);let x='';for(let i=0;i<b.length;i+=8192)x+=String.fromCharCode.apply(null,b.subarray(i,i+8192));return btoa(x)};
+const unb64=s=>new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s+/g,'')),c=>c.charCodeAt(0)));
+const hl=s=>esc(s).replace(/(&quot;(?:\\.|[^&\\]|&(?!quot;))*?&quot;)(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g,(m,str,col,kw)=>str?`<span class="${col?'k':'s'}">${str}</span>${col||''}`:kw?`<span class="b">${m}</span>`:`<span class="n">${m}</span>`);
+function tabText(){const min=JSON.stringify(cfg);return tab==='json'?lastPretty:tab==='b64'?b64(min):`LABEL ${LABEL_KEY}=${b64(min)}`}
+function renderCode(){
+  const isCard=tab==='card';
+  $('#code').hidden=isCard;$('#card').hidden=!isCard;$('#b-copytab').hidden=isCard;
+  document.querySelectorAll('.tab').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===tab));
+  if(isCard){renderCard();$('#tabnote').textContent='How the card should look on the scanner (Inline › Open Recon). The controls work but do not change your label. Hover a row for its tooltip.';return}
+  const c=$('#code'),t=tabText();
+  c.className=tab==='json'?'':'wrap';
+  if(tab==='json')c.innerHTML=hl(t);else c.textContent=t;
+  $('#tabnote').textContent=tab==='json'?'Drop-in OpenReconLabel.json':`Base64 of the minified JSON (${t.length.toLocaleString()} characters)`;
+  document.querySelectorAll('.tab').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===tab));
+}
+const fmtD=v=>Number.isInteger(v)?v.toFixed(1):String(v);
+const numAttr=(x,d)=>typeof x==='number'&&Number.isFinite(x)?x:d;
+function cardRow(p,i){
+  const lab=esc(p.label&&typeof p.label.en==='string'?p.label.en:(p.id||'')),tip=p.information&&typeof p.information.en==='string'&&p.information.en?` title="${esc(p.information.en)}"`:'',id='or'+i;
+  const u=p.unit&&typeof p.unit.en==='string'?`<span class="or-u">${esc(p.unit.en)}</span>`:'<span></span>';
+  let c;
+  if(p.type==='choice'){const vs=Array.isArray(p.values)?p.values.filter(v=>v&&typeof v==='object'):[];c=`<select class="or-dd" id="${id}">${vs.map(v=>`<option${v.id===p.default?' selected':''}>${esc(v.name&&v.name.en!=null?v.name.en:(v.id||''))}</option>`).join('')}</select>`}
+  else if(p.type==='boolean')c=`<span class="or-cw"><input type="checkbox" class="or-ck" id="${id}"${p.default===true?' checked':''}></span>`;
+  else if(p.type==='string')c=`<input class="or-in or-str" id="${id}" value="${esc(p.default==null?'':p.default)}" spellcheck="false" autocomplete="off">`;
+  else if(p.type==='int'||p.type==='double'){const d=p.type==='double',v=typeof p.default==='number'?(d?fmtD(p.default):String(p.default)):'';
+    c=`<div class="or-num"><input class="or-in" id="${id}" inputmode="decimal" autocomplete="off" data-ty="${p.type}" data-min="${numAttr(p.minimum,-1e308)}" data-max="${numAttr(p.maximum,1e308)}" data-def="${numAttr(p.default,0)}" value="${esc(v)}"><span class="or-sp"><button type="button" class="or-up" tabindex="-1" aria-label="Increase ${lab}">▲</button><button type="button" class="or-dn" tabindex="-1" aria-label="Decrease ${lab}">▼</button></span></div>`}
+  else c='<span class="or-x">unsupported type</span>';
+  return `<div class="or-r"${tip}><label class="or-l" for="${id}">${lab}</label>${c}${u}</div>`;
+}
+function renderCard(){
+  const g=cfg.general||{},nm=g.name&&typeof g.name.en==='string'&&g.name.en?g.name.en:'(no name)',maj=String(g.version||'').split('.')[0]||'?';
+  const ps=(Array.isArray(cfg.parameters)?cfg.parameters:[]).filter(p=>p&&typeof p==='object');
+  const t1=['Routine','Contrast','Resolution','Geometry','System','Physio','Inline','Sequence'].map(x=>`<span${x==='Inline'?' class="on"':''}>${x}</span>`).join('');
+  const t2=['Subtraction','MIP','Composing','Open Recon'].map(x=>`<span${x==='Open Recon'?' class="on"':''}>${x}</span>`).join('');
+  $('#card').innerHTML=`<div class="orcard"><div class="or-t1">${t1}</div><div class="or-t2">${t2}</div><div class="or-body"><div class="or-r or-algo"><label class="or-l" for="or-alg">Algorithm</label><select class="or-dd" id="or-alg"><option>${esc(nm)} V${esc(maj)}</option></select><span></span></div><div class="or-g">${ps.map(cardRow).join('')}</div></div></div>`;
+  fitCard();
+}
+function fitCard(){const w=$('#card'),c=w.firstElementChild;if(!c||w.hidden)return;const s=Math.min(1,w.clientWidth/700);c.style.transform=`scale(${s})`;w.style.height=Math.ceil(c.offsetHeight*s)+'px'}
+function stepNum(inp,dir){
+  const d=inp.dataset,dbl=d.ty==='double',k=dbl?10:1;let v=parseFloat(inp.value);
+  if(!Number.isFinite(v))v=+d.def;
+  if(dir)v=Math.round((v+dir/k)*k)/k;
+  v=Math.min(+d.max,Math.max(+d.min,v));if(!dbl)v=Math.round(v);
+  inp.value=dbl?fmtD(v):String(v);
+}
+function ctlFor(path){
+  const m=path.match(/^parameters\.(\d+)\.(.+)$/);
+  if(m)return document.querySelector(`[data-i="${m[1]}"][data-k="${m[2]}"]`)||document.querySelector(`[data-i="${m[1]}"][data-k="${m[2]}.en"]`);
+  return document.querySelector(`[data-k="${path}"]:not([data-i])`)||document.querySelector(`[data-k="${path}.en"]:not([data-i])`);
+}
+function refresh(){
+  lastPretty=JSON.stringify(cfg,null,2);
+  const errs=validate(SCHEMA,SCHEMA,cfg,[],[]),lints=lint(cfg),spec=lints.filter(x=>x.lvl==='s'),warns=lints.filter(x=>x.lvl==='w');
+  const bad=errs.length+spec.length,stamp=$('#stamp'),pill=$('#pill');
+  stamp.classList.toggle('bad',!!bad);pill.classList.toggle('bad',!!bad);
+  const pl=(n,w)=>`${n} ${w}${n===1?'':'s'}`;
+  if(errs.length){$('#stampT').textContent=`${pl(errs.length,'schema error')}`;$('#stampS').textContent='Fix the items listed below; the scanner will reject this label.';pill.textContent=pl(errs.length,'schema error')}
+  else if(spec.length){$('#stampT').textContent='Passes the schema, breaks the spec';$('#stampS').textContent=`${pl(spec.length,'rule')} from the Open Recon spec that the schema file does not check.`;pill.textContent=pl(spec.length,'spec problem')}
+  else{$('#stampT').textContent='Valid against schema 1.1.0';$('#stampS').textContent=warns.length?`Ready to use. ${pl(warns.length,'note')} below worth a look.`:'Ready to drop into your Docker build.';pill.textContent=warns.length?`Valid · ${pl(warns.length,'note')}`:'Valid label'}
+  const items=[...errs.map(e=>({...e,lvl:'e'})),...spec,...warns];
+  $('#issues').innerHTML=items.map((e,k)=>`<li><button data-act="goto" data-n="${k}"><span class="tag ${e.lvl}">${e.lvl==='e'?'Schema':e.lvl==='s'?'Spec':'Note'}</span><span><code>${esc(e.path||'(root)')}</code> ${esc(e.msg)}</span></button></li>`).join('');
+  refresh.items=items;
+  document.querySelectorAll('.f.bad,.pc.bad').forEach(x=>x.classList.remove('bad'));
+  items.filter(e=>e.lvl!=='w').forEach(e=>{const c=ctlFor(e.path);if(c&&c.closest('.f'))c.closest('.f').classList.add('bad');else{const m=e.path.match(/^parameters\.(\d+)/);if(m&&$('#pc'+m[1]))$('#pc'+m[1]).classList.add('bad')}});
+  advSummary(items);
+  renderCode();
+  try{localStorage.setItem(STORE,JSON.stringify(cfg))}catch(e){}
+}
+let advPending=null;
+function advSummary(items){
+  const r=cfg.reconstruction||{},tp=r.transfer_protocol||{},advKeys=[...document.querySelectorAll('#adv [data-k]')].map(e=>e.dataset.k);
+  const n=['can_process_adjustment_data','require_readout_filter_off','channel_compression'].filter(k=>own(r,k)).length;
+  const bad=items.filter(e=>e.lvl!=='w'&&advKeys.some(k=>e.path===k||e.path.startsWith(k+'.')||k.startsWith(e.path+'.'))).length;
+  const txt=`Port ${r.port??'not set'} · ${tp.protocol||'?'} ${tp.version||''} · ${r.content_qualification_type||'RESEARCH (default)'} · ${n?n+' optional setting'+(n>1?'s':''):'no optional behaviour'}`;
+  const el=$('#advsum');el.textContent=txt;
+  if(bad){const w=document.createElement('b');w.textContent=` · ${bad} problem${bad>1?'s':''} inside`;el.append(w)}
+}
+function setAdv(show){$('#adv').hidden=!show;$('#b-adv').textContent=show?'Hide advanced settings':'Show advanced settings';$('#b-adv').setAttribute('aria-expanded',show)}
+function goTo(c){c.scrollIntoView({block:'center'});c.focus({preventScroll:true})}
+function renderAll(){normalize();fillStatic();renderParams();refresh()}
+
+function toast(msg,undo){
+  $('#toastMsg').textContent=msg;$('#toastUndo').hidden=!undo;$('#toast').hidden=false;
+  clearTimeout(toastT);toastT=setTimeout(()=>{$('#toast').hidden=true;undoState=null},undo?9000:3500);
+}
+async function copy(text,what){
+  try{await navigator.clipboard.writeText(text);toast(`${what} copied`)}
+  catch(e){const t=document.createElement('textarea');t.value=text;document.body.append(t);t.select();let ok=false;try{ok=document.execCommand('copy')}catch(_){}t.remove();toast(ok?`${what} copied`:'Copy was blocked here. Select the text in the panel and copy it by hand.')}
+}
+let dlNs;
+if(window.claude&&typeof window.claude.use==='function')window.claude.use('downloads').then(d=>{dlNs=d},()=>{dlNs=null});
+async function doDownload(){
+  const name='OpenReconLabel.json',text=lastPretty+'\n';
+  if(window.claude&&typeof window.claude.use==='function'){
+    let d=dlNs;if(d===undefined){try{d=await window.claude.use('downloads')}catch(e){d=null}}
+    if(!d){toast('Downloads are unavailable in this view. Use Copy JSON.');return}
+    try{await d.save({filename:name,data:text});toast('Saved OpenReconLabel.json')}
+    catch(e){const c=e&&e.code;toast(c==='declined'?'Download cancelled':c==='rate_limited'?'A save prompt is already open':'Could not save here. Use Copy JSON.')}
+    return;
+  }
+  const u=URL.createObjectURL(new Blob([text],{type:'application/json'})),l=document.createElement('a');l.href=u;l.download=name;document.body.append(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);toast('Saving OpenReconLabel.json');
+}
+function replaceCfg(next,msg){undoState=clone(cfg);cfg=next;renderAll();toast(msg,true)}
+function parseImport(txt){
+  let s=txt.trim();if(!s)throw new Error('Nothing to import yet.');
+  if(s[0]!=='{'){const m=s.match(/OpenRecon\.metadata:[\d.]+\s*=\s*["']?([A-Za-z0-9+/=\s]+)/);if(m)s=m[1];try{s=unb64(s.trim())}catch(e){throw new Error('That is neither JSON nor valid base64.')}}
+  let o;try{o=JSON.parse(s)}catch(e){throw new Error('Could not parse JSON: '+e.message)}
+  if(!o||typeof o!=='object'||Array.isArray(o))throw new Error('The label must be a JSON object.');
+  return o;
+}
+
+// ---------- events ----------
+function onEdit(e){
+  const el=e.target;if(!el.dataset||!el.dataset.k)return;
+  if(e.type==='input'&&(el.type==='checkbox'||el.tagName==='SELECT'))return;
+  const root=rootOf(el);if(!root)return;
+  const k=el.dataset.k,r=readCtl(el),old=get(root,k);
+  if(r.omitParent)delP(root,k.replace(/\.en$/,''));else if(r.omit)delP(root,k);else setP(root,k,r.v);
+  const cc=cfg.reconstruction&&cfg.reconstruction.channel_compression;
+  if(cc&&typeof cc==='object'&&!Object.keys(cc).length)delete cfg.reconstruction.channel_compression;
+  if(el.dataset.i!==undefined){
+    const i=+el.dataset.i;
+    if(/^values\.\d+\.id$/.test(k)){if(old===root.default&&typeof r.v==='string')root.default=r.v;fillDefaultSel(i)}
+    if(k==='id'||k==='label.en')cardTitle(i);
+  }
+  refresh();
+}
+document.addEventListener('input',onEdit);
+document.addEventListener('change',e=>{
+  const el=e.target;
+  if(el.dataset&&el.dataset.act==='type'&&el.value){const i=+el.dataset.i;cfg.parameters[i]=newParam(el.value,cfg.parameters[i]);renderParams();refresh();$('#p'+i+'-type').focus();return}
+  if(el.id==='impFile'&&el.files[0]){el.files[0].text().then(t=>{$('#impText').value=t;$('#impErr').textContent=''})}
+  onEdit(e);
+});
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-act]');if(!b||b.tagName==='SELECT')return;
+  const a=b.dataset.act,i=+b.dataset.i,ps=cfg.parameters;
+  if(a==='add'){if(ps.length>=14)return;ps.push(newParam(b.dataset.type));renderParams();refresh();const n=ps.length-1;$('#pc'+n).scrollIntoView({block:'nearest'});$(`#p${n}-id`).focus();$(`#p${n}-id`).select()}
+  else if(a==='up'||a==='down'){const j=a==='up'?i-1:i+1;if(j<0||j>=ps.length)return;[ps[i],ps[j]]=[ps[j],ps[i]];renderParams();refresh();$(`[data-act="${a}"][data-i="${j}"]`)?.focus()}
+  else if(a==='dup'){if(ps.length>=14){toast('14 parameters is the maximum');return}const c=clone(ps[i]);c.id=(typeof c.id==='string'?c.id:'param')+'2';ps.splice(i+1,0,c);renderParams();refresh();$(`#p${i+1}-id`).focus()}
+  else if(a==='del'){undoState=clone(cfg);const gone=ps.splice(i,1)[0];renderParams();refresh();toast(`Removed ${gone&&gone.id?gone.id:'parameter'}`,true)}
+  else if(a==='vadd'){const p=ps[i];if(!Array.isArray(p.values))p.values=[];const n=p.values.length+1;p.values.push({id:'option'+n,name:{en:'Option '+n}});renderParams();refresh();$(`#p${i}-v${n-1}-id`).focus()}
+  else if(a==='vdel'){const p=ps[i],j=+b.dataset.j,gone=p.values.splice(j,1)[0];if(gone&&gone.id===p.default&&p.values[0])p.default=p.values[0].id;renderParams();refresh()}
+  else if(a==='sync'){const g=cfg.general,ri=g.regulatory_information||(g.regulatory_information={}),nm=g.name&&g.name.en||'',v=g.version||'';ri.device_trade_name=nm;ri.production_identifier=v;ri.material_number=nm&&v?`${nm}_${v}`:nm;if(!ri.manufacture_date)ri.manufacture_date=today();fillStatic();refresh();toast('Trade name, production identifier and material number updated')}
+  else if(a==='adv'){if(!$('#adv').hidden){setAdv(false);return}advPending=null;try{$('#advdlg').showModal()}catch(_){$('#advdlg').setAttribute('open','')}}
+  else if(a==='advcancel'){advPending=null;$('#advdlg').close()}
+  else if(a==='advok'){$('#advdlg').close();setAdv(true);const c=advPending||$('#adv [data-k]');advPending=null;if(c)goTo(c)}
+  else if(a==='example')replaceCfg(clone(EXAMPLE),'Loaded the PythonMRD example');
+  else if(a==='blank')replaceCfg(blank(),'Started a new label');
+  else if(a==='import'){$('#impErr').textContent='';$('#impText').value='';$('#impFile').value='';try{$('#imp').showModal()}catch(_){$('#imp').setAttribute('open','')}$('#impText').focus()}
+  else if(a==='impcancel')$('#imp').close();
+  else if(a==='impok'){try{const o=parseImport($('#impText').value);$('#imp').close();replaceCfg(o,'Label imported')}catch(err){$('#impErr').textContent=err.message}}
+  else if(a==='copyjson')copy(lastPretty+'\n','JSON');
+  else if(a==='copytab')copy(tabText(),tab==='json'?'JSON':tab==='b64'?'Base64':'LABEL line');
+  else if(a==='download')doDownload();
+  else if(a==='goto'){const it=refresh.items[+b.dataset.n],c=it&&ctlFor(it.path);if(c&&c.closest('#adv')&&$('#adv').hidden){advPending=c;try{$('#advdlg').showModal()}catch(_){$('#advdlg').setAttribute('open','')}}else if(c){goTo(c)}else{const m=it&&it.path.match(/^parameters\.(\d+)/);if(m&&$('#pc'+m[1]))$('#pc'+m[1]).scrollIntoView({block:'center'})}}
+});
+const cardRO=new ResizeObserver(fitCard);cardRO.observe($('#card'));
+$('#card').addEventListener('click',e=>{const b=e.target.closest('.or-up,.or-dn');if(b)stepNum(b.closest('.or-num').querySelector('input'),b.classList.contains('or-up')?1:-1)});
+$('#card').addEventListener('keydown',e=>{const i=e.target;if(i.matches&&i.matches('.or-num input')){if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();stepNum(i,e.key==='ArrowUp'?1:-1)}else if(e.key==='Enter')stepNum(i,0)}});
+$('#card').addEventListener('focusout',e=>{if(e.target.matches&&e.target.matches('.or-num input'))stepNum(e.target,0)});
+document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{tab=b.dataset.tab;renderCode()}));
+$('#advdlg').addEventListener('close',()=>{if($('#adv').hidden)advPending=null});
+$('#toastUndo').addEventListener('click',()=>{if(undoState){cfg=undoState;undoState=null;renderAll();toast('Undone')}});
+renderAll();
+}
+</script>
+</body>
+</html>
